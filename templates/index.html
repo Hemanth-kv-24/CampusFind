@@ -213,3 +213,168 @@
             <tr>
               <th>Input Size (N)</th>
               <th>Linear Search Time (ms)</th>
+              <th>Linear Comparisons</th>
+              <th>Bubble Sort Time (ms)</th>
+              <th>Bubble Comparisons</th>
+              <th>Insertion Sort Time (ms)</th>
+              <th>Insertion Comparisons</th>
+            </tr>
+          </thead>
+          <tbody id="benchBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function showTab(id, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+      if (id === 'items') loadItems();
+      if (id === 'claims') loadClaims();
+      if (id === 'undo') loadUndo();
+    }
+
+    function notify(text) {
+      const el = document.getElementById('toast');
+      el.textContent = text;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    async function loadItems() {
+      const res = await fetch('/api/items');
+      const items = await res.json();
+      document.getElementById('itemsBody').innerHTML = items.map(i => `
+        <tr>
+          <td>${i.item_id}</td><td>${i.name}</td><td>${i.category}</td>
+          <td>${i.location}</td><td>${i.date}</td>
+          <td><span class="badge ${i.report_type}">${i.report_type}</span></td>
+          <td><span class="badge ${i.status === 'returned' ? 'returned' : ''}">${i.status}</span></td>
+          <td class="row-actions">
+            <button class="btn btn-danger" onclick="delItem('${i.item_id}')">Delete</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    async function addItem(e) {
+      e.preventDefault();
+      const payload = {
+        item_id: f_id.value, name: f_name.value, category: f_cat.value,
+        location: f_loc.value, date: f_date.value, report_type: f_type.value, description: f_desc.value
+      };
+      const res = await fetch('/api/items', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) return notify(data.error || 'Error adding item');
+      notify(`Added ${data.item.item_id}`);
+      e.target.reset();
+      loadItems();
+    }
+
+    async function delItem(id) {
+      const res = await fetch(`/api/items/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (res.ok) { notify(`Deleted ${id} (pushed to Undo Stack)`); loadItems(); }
+      else notify(data.error);
+    }
+
+    async function undoDelete() {
+      const res = await fetch('/api/undo', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) { notify(`Restored ${data.restored.item_id}`); loadItems(); loadUndo(); }
+      else notify(data.error);
+    }
+
+    async function loadUndo() {
+      const res = await fetch('/api/undo');
+      const rows = await res.json();
+      document.getElementById('undoBody').innerHTML = rows.length
+        ? rows.map(i => `<tr><td>${i.item_id}</td><td>${i.name}</td><td>${i.category}</td><td>${i.location}</td><td>${i.report_type}</td></tr>`).join('')
+        : '<tr><td colspan="5">Undo stack is empty.</td></tr>';
+    }
+
+    async function runSearch() {
+      const q = document.getElementById('s_q').value;
+      const mode = document.getElementById('s_mode').value;
+      const field = document.getElementById('s_field').value;
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&mode=${mode}&field=${field}`);
+      const data = await res.json();
+      const extra = mode === 'hash'
+        ? `Collisions tracked: ${data.collisions_tracked}`
+        : `Time: ${data.time_ms} ms`;
+      document.getElementById('searchStats').textContent = `Mode: ${mode.toUpperCase()} | Found: ${data.results.length} | Comparisons: ${data.comparisons} | ${extra}`;
+      document.getElementById('searchBody').innerHTML = data.results.length
+        ? data.results.map(i => `<tr><td>${i.item_id}</td><td>${i.name}</td><td>${i.category}</td><td>${i.location}</td><td>${i.date}</td><td>${i.report_type}</td><td>${i.status}</td></tr>`).join('')
+        : '<tr><td colspan="7">No matching records found.</td></tr>';
+    }
+
+    async function runSort() {
+      const key = document.getElementById('sort_key').value;
+      const res = await fetch(`/api/sort?key=${key}`);
+      const data = await res.json();
+      document.getElementById('sortStats').textContent =
+        `Bubble Sort: ${data.bubble.comparisons} comps, ${data.bubble.swaps} swaps, ${data.bubble.time_ms} ms  |  ` +
+        `Insertion Sort: ${data.insertion.comparisons} comps, ${data.insertion.shifts} shifts, ${data.insertion.time_ms} ms`;
+      document.getElementById('sortBody').innerHTML = data.insertion.items.map(i =>
+        `<tr><td>${i.item_id}</td><td>${i.name}</td><td>${i.category}</td><td>${i.location}</td><td>${i.date}</td><td>${i.report_type}</td></tr>`
+      ).join('');
+    }
+
+    async function findMatches() {
+      const id = document.getElementById('m_id').value.trim();
+      const res = await fetch(`/api/matches/${encodeURIComponent(id)}`);
+      const data = await res.json();
+      if (!res.ok) return document.getElementById('matchResults').innerHTML = `<p>${data.error}</p>`;
+      if (!data.suggestions.length) {
+        return document.getElementById('matchResults').innerHTML = `<p>No match suggestions found for ${id}.</p>`;
+      }
+      document.getElementById('matchResults').innerHTML = `
+        <table><thead><tr><th>Found ID</th><th>Name</th><th>Location</th><th>Date</th><th>Score</th><th>Why Suggested</th></tr></thead>
+        <tbody>${data.suggestions.map(s => `
+          <tr><td>${s.item.item_id}</td><td>${s.item.name}</td><td>${s.item.location}</td>
+          <td>${s.item.date}</td><td>${s.score}</td><td>${s.reasons.join('; ')}</td></tr>`).join('')}
+        </tbody></table>`;
+    }
+
+    async function loadClaims() {
+      const res = await fetch('/api/claims');
+      const rows = await res.json();
+      document.getElementById('claimsBody').innerHTML = rows.length
+        ? rows.map(c => `<tr><td>${c.item_id}</td><td>${c.claimant_name}</td><td>${c.reason}</td><td>${c.status}</td></tr>`).join('')
+        : '<tr><td colspan="4">Claim queue is empty.</td></tr>';
+    }
+
+    async function submitClaim(e) {
+      e.preventDefault();
+      const payload = { item_id: c_id.value, claimant_name: c_name.value, reason: c_reason.value };
+      await fetch('/api/claims', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      notify(`Claim queued for ${payload.item_id}`);
+      e.target.reset();
+      loadClaims();
+    }
+
+    async function processClaim(decision) {
+      const res = await fetch('/api/claims/process', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ decision }) });
+      const data = await res.json();
+      if (res.ok) { notify(`Claim ${decision} for ${data.processed.item_id}`); loadClaims(); loadItems(); }
+      else notify(data.error);
+    }
+
+    async function runBenchmark() {
+      const res = await fetch('/api/benchmark');
+      const rows = await res.json();
+      document.getElementById('benchBody').innerHTML = rows.map(r => `
+        <tr>
+          <td>${r.n}</td>
+          <td>${r.linear_search_ms}</td><td>${r.linear_search_comp}</td>
+          <td>${r.bubble_sort_ms}</td><td>${r.bubble_sort_comp}</td>
+          <td>${r.insertion_sort_ms}</td><td>${r.insertion_sort_comp}</td>
+        </tr>`).join('');
+    }
+
+    loadItems();
+  </script>
+</body>
+</html>
