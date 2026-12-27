@@ -1,1 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusFind — DSA Lost & Found System</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1e3a5f;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --border: #d1d5db;
+      --text: #111827;
+      --muted: #6b7280;
+    }
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { background: var(--primary); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 20px; }
+    header span { font-size: 13px; opacity: 0.85; }
+    nav { background: #fff; border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; gap: 8px; flex-wrap: wrap; }
+    nav button { background: none; border: none; border-bottom: 3px solid transparent; padding: 12px 14px; cursor: pointer; font-weight: 600; color: var(--muted); }
+    nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 16px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; }
+    .card h2 { margin-top: 0; font-size: 17px; color: var(--primary); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+    .btn { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-secondary { background: #e5e7eb; color: #111827; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+    th { background: #f9fafb; color: var(--primary); }
+    .badge { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .lost { background: #fee2e2; color: #991b1b; }
+    .found { background: #dcfce7; color: #166534; }
+    .returned { background: #dbeafe; color: #1e40af; }
+    .msg { padding: 10px; border-radius: 6px; margin: 10px 0; font-size: 13px; background: #eff6ff; border: 1px solid #bfdbfe; display: none; }
+    .row-actions { display: flex; gap: 6px; }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0; font-size: 13px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CampusFind — Lost & Found Management</h1>
+    <span>Chanakya University | DSA Mini-Project (F1–F7)</span>
+  </header>
 
+  <nav>
+    <button class="active" onclick="showTab('items', this)">F1: Items (Linked List)</button>
+    <button onclick="showTab('search', this)">F2: Search (Linear & Hash)</button>
+    <button onclick="showTab('sort', this)">F3: Sort Compare</button>
+    <button onclick="showTab('matches', this)">F4: Match Suggestions</button>
+    <button onclick="showTab('claims', this)">F5: Claim Queue (FIFO)</button>
+    <button onclick="showTab('undo', this)">F6: Undo Stack (LIFO)</button>
+    <button onclick="showTab('bench', this)">F7: Performance</button>
+  </nav>
+
+  <main>
+    <div id="toast" class="msg"></div>
+
+    <!-- F1: Items -->
+    <section id="items" class="tab active">
+      <div class="card">
+        <h2>Report Lost / Found Item</h2>
+        <form id="addForm" onsubmit="addItem(event)">
+          <div class="grid">
+            <input id="f_id" placeholder="Item ID (e.g. CF051)" required />
+            <input id="f_name" placeholder="Item Name" required />
+            <input id="f_cat" placeholder="Category (e.g. Wallet)" required />
+            <input id="f_loc" placeholder="Location" required />
+            <input id="f_date" type="date" value="2026-12-27" required />
+            <select id="f_type">
+              <option value="lost">Lost</option>
+              <option value="found">Found</option>
+            </select>
+          </div>
+          <div style="margin-top:10px; display:flex; gap:10px;">
+            <input id="f_desc" placeholder="Short description" />
+            <button class="btn btn-primary" type="submit">Add Record</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0;">Active Records (Linked List)</h2>
+          <button class="btn btn-secondary" onclick="undoDelete()">Undo Last Delete (Stack)</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Name</th><th>Category</th><th>Location</th><th>Date</th><th>Type</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- F2: Search -->
+    <section id="search" class="tab">
+      <div class="card">
+        <h2>Search Items — Linear Search vs Hash Table</h2>
+        <div class="grid">
+          <input id="s_q" placeholder="Enter ID, item name, or category..." />
+          <select id="s_mode">
+            <option value="linear">Linear Search (O(n))</option>
+            <option value="hash">Hash Table Exact Lookup (O(1))</option>
+          </select>
+          <select id="s_field">
+            <option value="name">Field: Name</option>
+            <option value="category">Field: Category</option>
+          </select>
+          <button class="btn btn-primary" onclick="runSearch()">Search</button>
+        </div>
+        <div id="searchStats" class="stats"></div>
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Location</th><th>Date</th><th>Type</th><th>Status</th></tr></thead>
+          <tbody id="searchBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- F3: Sort -->
+    <section id="sort" class="tab">
+      <div class="card">
+        <h2>Compare Bubble Sort vs Insertion Sort</h2>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <select id="sort_key" style="max-width:220px;">
+            <option value="name">Sort by Name</option>
+            <option value="date">Sort by Date</option>
+          </select>
+          <button class="btn btn-primary" onclick="runSort()">Run Both Sorts</button>
+        </div>
+        <div id="sortStats" class="stats"></div>
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Location</th><th>Date</th><th>Type</th></tr></thead>
+          <tbody id="sortBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- F4: Matches -->
+    <section id="matches" class="tab">
+      <div class="card">
+        <h2>Potential Match Suggestions (Category Hash Table)</h2>
+        <div style="display:flex; gap:10px;">
+          <input id="m_id" placeholder="Enter Lost Item ID (e.g. CF001)" style="max-width:280px;" />
+          <button class="btn btn-primary" onclick="findMatches()">Find Matches</button>
+        </div>
+        <p style="font-size:12px; color:var(--muted);">Note: Suggestions are rule-based candidates and do not constitute proof of ownership.</p>
+        <div id="matchResults"></div>
+      </div>
+    </section>
+
+    <!-- F5: Claims -->
+    <section id="claims" class="tab">
+      <div class="card">
+        <h2>Submit a Claim Request</h2>
+        <form onsubmit="submitClaim(event)">
+          <div class="grid">
+            <input id="c_id" placeholder="Found Item ID (e.g. CF002)" required />
+            <input id="c_name" placeholder="Claimant Name" required />
+            <input id="c_reason" placeholder="Ownership proof / note" required />
+            <button class="btn btn-primary" type="submit">Enqueue Claim</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0;">Pending Claims Queue (FIFO)</h2>
+          <div class="row-actions">
+            <button class="btn btn-success" onclick="processClaim('approved')">Approve Next</button>
+            <button class="btn btn-danger" onclick="processClaim('rejected')">Reject Next</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Item ID</th><th>Claimant</th><th>Reason</th><th>Status</th></tr></thead>
+          <tbody id="claimsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- F6: Undo Stack -->
+    <section id="undo" class="tab">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0;">Recently Deleted Items (LIFO Stack)</h2>
+          <button class="btn btn-primary" onclick="undoDelete()">Pop & Restore Top</button>
+        </div>
+        <table>
+          <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Location</th><th>Type</th></tr></thead>
+          <tbody id="undoBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- F7: Benchmark -->
+    <section id="bench" class="tab">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0;">Performance Comparison (N = 50, 100, 500)</h2>
+          <button class="btn btn-primary" onclick="runBenchmark()">Run Benchmark</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Input Size (N)</th>
+              <th>Linear Search Time (ms)</th>
