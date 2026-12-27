@@ -29,4 +29,4 @@ Open `http://127.0.0.1:5000` in your browser.
 ## Live Deployment (Render)
 - Build Command: `pip install -r requirements.txt`
 - Start Command: `gunicorn app:app`
-- Live URL: *(Paste your Render URL here after deploying)*
+- Live URL: https://campusfind-2-9ztj.onrender.com/
